@@ -179,3 +179,104 @@ trimPrompt(
 - Each individual content piece is pre-trimmed to 25,000 tokens
 
 ---
+
+## Output Generation
+
+### 5. Final Report Generation Prompt
+
+**Purpose:** Synthesizes all accumulated learnings into a comprehensive, detailed markdown report. This prompt creates the final research output in long-form format, typically 3+ pages, incorporating all findings from the research process.
+
+**Location:** `src/deep-research.ts:120-147` (function `writeFinalReport`)
+
+**Key Features:**
+- Generates comprehensive, multi-page reports
+- Includes ALL learnings from the research process
+- Outputs in markdown format for readability
+- Automatically appends sources/citations section
+- Designed for maximum detail and thoroughness
+
+**Input Parameters:**
+- `prompt`: Original user research question
+- `learnings`: Array of all learnings accumulated during research
+- `visitedUrls`: Array of all URLs visited during research
+
+**Output Schema:**
+```typescript
+{
+  reportMarkdown: string  // Final report in Markdown format
+}
+```
+
+**Post-processing:**
+- Automatically appends a "## Sources" section with all visited URLs
+
+**Prompt Template:**
+
+```typescript
+trimPrompt(
+  `Given the following prompt from the user, write a final report on the topic using the learnings from research. Make it as as detailed as possible, aim for 3 or more pages, include ALL the learnings from research:
+
+<prompt>${prompt}</prompt>
+
+Here are all the learnings from previous research:
+
+<learnings>
+${learnings.map(learning => `<learning>\n${learning}\n</learning>`).join('\n')}
+</learnings>`
+)
+```
+
+**Context Management:**
+- The entire prompt is wrapped in `trimPrompt()` to fit within context limits
+- All learnings are included in XML-style tags for clarity
+
+---
+
+### 6. Final Answer Generation Prompt
+
+**Purpose:** Generates a concise, direct answer to the user's question. Unlike the report format, this produces short, precise answers following the exact format specified in the user's prompt (e.g., LaTeX, multiple choice, etc.).
+
+**Location:** `src/deep-research.ts:149-174` (function `writeFinalAnswer`)
+
+**Key Features:**
+- Produces concise, exact answers
+- Follows format specified in the original prompt
+- Typically just a few words or one sentence
+- Avoids unnecessary elaboration ("no yap or babble")
+- Supports various formats: LaTeX, multiple choice, plain text, etc.
+- Uses learnings as supporting context
+
+**Input Parameters:**
+- `prompt`: Original user question (may include format specifications)
+- `learnings`: Array of all learnings accumulated during research
+
+**Output Schema:**
+```typescript
+{
+  exactAnswer: string  // Short, concise final answer
+}
+```
+
+**Prompt Template:**
+
+```typescript
+trimPrompt(
+  `Given the following prompt from the user, write a final answer on the topic using the learnings from research. Follow the format specified in the prompt. Do not yap or babble or include any other text than the answer besides the format specified in the prompt. Keep the answer as concise as possible - usually it should be just a few words or maximum a sentence. Try to follow the format specified in the prompt (for example, if the prompt is using Latex, the answer should be in Latex. If the prompt gives multiple answer choices, the answer should be one of the choices).
+
+<prompt>${prompt}</prompt>
+
+Here are all the learnings from research on the topic that you can use to help answer the prompt:
+
+<learnings>
+${learnings.map(learning => `<learning>\n${learning}\n</learning>`).join('\n')}
+</learnings>`
+)
+```
+
+**Schema Instructions:**
+- `exactAnswer`: "The final answer, make it short and concise, just the answer, no other text"
+
+**Context Management:**
+- The entire prompt is wrapped in `trimPrompt()` to fit within context limits
+
+---
