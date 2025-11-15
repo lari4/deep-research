@@ -280,3 +280,109 @@ ${learnings.map(learning => `<learning>\n${learning}\n</learning>`).join('\n')}
 - The entire prompt is wrapped in `trimPrompt()` to fit within context limits
 
 ---
+
+## Summary
+
+### Prompt Flow Overview
+
+The Deep Research application uses 6 specialized prompts that work together in a coordinated research pipeline:
+
+1. **System Prompt** - Sets the AI's role and behavior for all interactions
+2. **Feedback Generation** - (Optional) Clarifies ambiguous queries before research begins
+3. **Query Generation** - Creates diverse search queries from user's question
+4. **Learning Extraction** - Processes search results into structured learnings
+5. **Report Generation** - Synthesizes learnings into comprehensive reports
+6. **Answer Generation** - Produces concise, format-specific answers
+
+### Technical Features
+
+**Structured Output Validation:**
+- All prompts use Zod schemas to guarantee response structure
+- Type-safe parsing with `generateObject()` from the AI SDK
+
+**Context Management:**
+- `trimPrompt()` function ensures prompts fit within token limits (128K default)
+- Recursive text splitting using `RecursiveCharacterTextSplitter`
+- Individual content pieces trimmed to 25K tokens before aggregation
+- Smart chunking with configurable overlap
+
+**Model Support:**
+- Primary: OpenAI o3-mini with medium reasoning effort
+- Alternative: DeepSeek R1 via Fireworks (with reasoning extraction)
+- Custom: Any OpenAI-compatible API endpoint
+- All models support structured outputs
+
+**Prompt Engineering Patterns:**
+- XML-style tags (`<prompt>`, `<learning>`, `<content>`) for clarity
+- Explicit instructions on format, length, and uniqueness
+- Dynamic parameter insertion (numQueries, numLearnings, etc.)
+- Timestamp injection for time-aware research
+- Iterative refinement with accumulated learnings
+
+### Configuration
+
+Environment variables affecting prompts:
+- `CONTEXT_SIZE`: Maximum token limit for prompts (default: 128,000)
+- `OPENAI_KEY`: API key for OpenAI models
+- `FIREWORKS_KEY`: API key for DeepSeek R1
+- `CUSTOM_MODEL`: Custom model identifier
+- `OPENAI_ENDPOINT`: Custom API endpoint
+
+---
+
+## Appendix: Prompt Utilities
+
+### trimPrompt Function
+
+**Location:** `src/ai/providers.ts:65-98`
+
+**Purpose:** Intelligently trims prompts to fit within model context windows while preserving content structure.
+
+**Algorithm:**
+1. Encode prompt using tiktoken (o200k_base encoding)
+2. If within limit, return as-is
+3. Calculate overflow and estimate character-based chunk size
+4. Use RecursiveCharacterTextSplitter with calculated chunk size
+5. Take first chunk
+6. Recursively trim if still over limit (handles edge cases)
+7. Hard cut as fallback if splitter produces same length
+
+**Parameters:**
+- `prompt`: String to trim
+- `contextSize`: Maximum tokens (default: 128,000)
+
+**Minimum chunk size:** 140 characters
+
+```typescript
+export function trimPrompt(
+  prompt: string,
+  contextSize = Number(process.env.CONTEXT_SIZE) || 128_000,
+) {
+  if (!prompt) return '';
+
+  const length = encoder.encode(prompt).length;
+  if (length <= contextSize) return prompt;
+
+  const overflowTokens = length - contextSize;
+  const chunkSize = prompt.length - overflowTokens * 3;
+  if (chunkSize < MinChunkSize) return prompt.slice(0, MinChunkSize);
+
+  const splitter = new RecursiveCharacterTextSplitter({
+    chunkSize,
+    chunkOverlap: 0,
+  });
+  const trimmedPrompt = splitter.splitText(prompt)[0] ?? '';
+
+  if (trimmedPrompt.length === prompt.length) {
+    return trimPrompt(prompt.slice(0, chunkSize), contextSize);
+  }
+
+  return trimPrompt(trimmedPrompt, contextSize);
+}
+```
+
+---
+
+*Document generated on 2025-11-15*
+*Total Prompts Documented: 6*
+*Total Functions: 7 (including trimPrompt utility)*
