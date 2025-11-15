@@ -666,3 +666,281 @@ Error Handling:
 | Content-Type | application/json | text/plain (implied) |
 
 ---
+
+## Summary
+
+### Pipeline Comparison Matrix
+
+| Feature | Main Pipeline | CLI Pipeline | API Research | API Report |
+|---------|---------------|--------------|--------------|------------|
+| **Entry Point** | `deepResearch()` | `run()` | `POST /api/research` | `POST /api/generate-report` |
+| **Interface** | Programmatic | Interactive CLI | HTTP API | HTTP API |
+| **Feedback Loop** | No | Yes (report mode) | No | No |
+| **Output Type** | Learnings array | Report or Answer | Answer | Report |
+| **User Interaction** | None | High | None | None |
+| **Default Breadth** | No default | 4 | 3 | 3 |
+| **Default Depth** | No default | 2 | 3 | 3 |
+| **Saves to File** | No | Yes | No | No |
+| **Response Format** | JS Object | File + Console | JSON | Markdown |
+
+### Prompt Orchestration Across Pipelines
+
+#### Complete Prompt Call Sequence
+
+**CLI Pipeline (Report Mode) - Most Comprehensive:**
+```
+1. System Prompt (initialization)
+   ↓
+2. Feedback Generation Prompt
+   ↓
+3. [User provides answers]
+   ↓
+4. Main Recursive Pipeline:
+   ├─ Query Generation Prompt (breadth=4, initial)
+   │  ↓
+   ├─ [Firecrawl Search × 4 parallel]
+   │  ↓
+   ├─ Learning Extraction Prompt × 4 (parallel)
+   │  ↓
+   ├─ Query Generation Prompt (breadth=2, depth=1)
+   │  ↓
+   ├─ [Firecrawl Search × 2 parallel]
+   │  ↓
+   ├─ Learning Extraction Prompt × 2 (parallel)
+   │  ↓
+   └─ Returns accumulated learnings
+      ↓
+5. Report Generation Prompt
+   ↓
+6. Save to report.md
+```
+
+**API Research Pipeline - Direct Answer:**
+```
+1. System Prompt (initialization)
+   ↓
+2. Main Recursive Pipeline:
+   ├─ Query Generation Prompt (breadth=3, initial)
+   │  ↓
+   ├─ [Firecrawl Search × 3 parallel]
+   │  ↓
+   ├─ Learning Extraction Prompt × 3 (parallel)
+   │  ↓
+   ├─ Query Generation Prompt (breadth=1-2, recursive)
+   │  ↓
+   ├─ [Continues for depth iterations]
+   │  ↓
+   └─ Returns accumulated learnings
+      ↓
+3. Answer Generation Prompt
+   ↓
+4. Return JSON response
+```
+
+### Data Flow Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    UNIFIED DATA FLOW                            │
+└─────────────────────────────────────────────────────────────────┘
+
+User Query
+    │
+    ▼
+┌─────────────────────────┐
+│ Optional: Feedback Loop │ ← CLI Report Mode Only
+│ - Generate questions    │
+│ - Collect answers       │
+│ - Enhance query         │
+└────────┬────────────────┘
+         │
+         ▼
+┌──────────────────────────────────────────────────────────────┐
+│              MAIN RECURSIVE RESEARCH ENGINE                  │
+│                                                              │
+│  For each depth level (depth to 0):                         │
+│    For each breadth iteration (breadth queries):            │
+│      ├─ Generate search queries (AI)                        │
+│      ├─ Execute searches (Firecrawl)                        │
+│      ├─ Extract learnings (AI, parallel)                    │
+│      └─ Accumulate: learnings[], visitedUrls[]             │
+│                                                              │
+│  Recursive: breadth reduces by half each depth level        │
+└────────┬─────────────────────────────────────────────────────┘
+         │
+         │ Output: { learnings[], visitedUrls[] }
+         │
+         ▼
+┌─────────────────────────────────────────────────────────────┐
+│                   OUTPUT GENERATION                         │
+│                                                             │
+│  Route based on mode:                                       │
+│    ├─ Report Mode → Report Generation Prompt               │
+│    │   └─ Returns: Markdown report (3+ pages) + sources    │
+│    │                                                        │
+│    └─ Answer Mode → Answer Generation Prompt               │
+│        └─ Returns: Concise answer (few words)              │
+└────────┬────────────────────────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────────────────────────────────┐
+│                  DELIVERY MECHANISM                         │
+│                                                             │
+│  ├─ CLI: Save to file + display                            │
+│  ├─ API Research: Return JSON                              │
+│  └─ API Report: Return markdown text                       │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Concurrency and Performance
+
+**Parallel Execution:**
+- Search queries at same depth level execute in parallel
+- Learning extraction for each search result runs in parallel
+- Concurrency limit: `FIRECRAWL_CONCURRENCY` (default: 2)
+
+**Timeouts:**
+- Firecrawl search: 15 seconds per query
+- Learning extraction: 60 seconds per prompt
+- Failed operations return empty results without stopping pipeline
+
+**Token Management:**
+- All prompts wrapped in `trimPrompt()` for context management
+- Search results pre-trimmed to 25,000 tokens each
+- Global context limit: 128,000 tokens (configurable)
+
+### Error Resilience
+
+**Strategy:** Graceful degradation
+- Individual search failures don't stop the pipeline
+- Timeout errors logged but pipeline continues
+- Empty results returned for failed operations
+- Final output uses all successful results
+
+**Error Responses:**
+- CLI: Displays error and exits
+- API: Returns 500 with error message
+- Main pipeline: Returns partial results
+
+### Configuration Summary
+
+**Environment Variables:**
+```bash
+# Model Configuration
+OPENAI_KEY=sk-...                    # OpenAI API key
+OPENAI_ENDPOINT=https://...          # Custom endpoint (optional)
+FIREWORKS_KEY=...                    # Fireworks AI key (for DeepSeek R1)
+CUSTOM_MODEL=model-name              # Custom model identifier
+
+# Search Configuration
+FIRECRAWL_KEY=...                    # Firecrawl API key
+FIRECRAWL_BASE_URL=https://...       # Custom Firecrawl endpoint
+FIRECRAWL_CONCURRENCY=2              # Parallel search limit
+
+# Context Management
+CONTEXT_SIZE=128000                  # Max tokens per prompt
+
+# Server Configuration
+PORT=3051                            # API server port
+```
+
+**Recommended Parameters by Use Case:**
+
+| Use Case | Breadth | Depth | Pipeline | Output |
+|----------|---------|-------|----------|--------|
+| Quick fact check | 2 | 1 | API Research | Answer |
+| Comprehensive research | 8-10 | 3-4 | CLI | Report |
+| Balanced research | 4 | 2 | CLI/API | Report/Answer |
+| Deep dive on topic | 6 | 5 | CLI | Report |
+| Multiple angles | 10 | 1 | API Report | Report |
+
+**Cost Estimation (Queries Generated):**
+- Formula: `Total Queries = breadth + (breadth/2) + (breadth/4) + ... [depth times]`
+- breadth=4, depth=2: ~6 queries
+- breadth=3, depth=3: ~7 queries
+- breadth=8, depth=3: ~14 queries
+- breadth=10, depth=4: ~19 queries
+
+---
+
+## Appendix: Integration Guide
+
+### Using the Main Pipeline Programmatically
+
+```typescript
+import { deepResearch, writeFinalReport, writeFinalAnswer } from './deep-research';
+
+// Execute research
+const { learnings, visitedUrls } = await deepResearch({
+  query: 'What are the latest developments in quantum computing?',
+  breadth: 4,
+  depth: 2,
+  onProgress: (progress) => {
+    console.log(`Depth: ${progress.currentDepth}, Query: ${progress.currentQuery}`);
+  }
+});
+
+// Generate report
+const report = await writeFinalReport({
+  prompt: 'What are the latest developments in quantum computing?',
+  learnings,
+  visitedUrls
+});
+
+// Or generate concise answer
+const answer = await writeFinalAnswer({
+  prompt: 'What are the latest developments in quantum computing?',
+  learnings
+});
+```
+
+### API Integration Examples
+
+**Fetch-based (JavaScript):**
+```javascript
+// Research with answer
+const response = await fetch('http://localhost:3051/api/research', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    query: 'What is the capital of France?',
+    breadth: 3,
+    depth: 2
+  })
+});
+
+const { answer, learnings, visitedUrls } = await response.json();
+
+// Generate report
+const reportResponse = await fetch('http://localhost:3051/api/generate-report', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    query: 'History of artificial intelligence',
+    breadth: 5,
+    depth: 3
+  })
+});
+
+const markdownReport = await reportResponse.text();
+```
+
+**cURL:**
+```bash
+# Research endpoint
+curl -X POST http://localhost:3051/api/research \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What is machine learning?", "breadth": 3, "depth": 2}'
+
+# Report endpoint
+curl -X POST http://localhost:3051/api/generate-report \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Climate change effects", "breadth": 4, "depth": 3}'
+```
+
+---
+
+*Document generated on 2025-11-15*
+*Total Pipelines Documented: 4*
+*Total Prompts Used: 6*
+*Architecture: Recursive depth-first with parallel breadth execution*
