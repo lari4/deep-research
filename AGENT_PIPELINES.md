@@ -354,3 +354,315 @@ Output: {
 ```
 
 ---
+
+## Pipeline 3: API Research Pipeline
+
+**Endpoint:** `POST /api/research`
+**Location:** `src/api.ts:19-59`
+**Purpose:** HTTP API endpoint for programmatic research with concise answers
+
+### Pipeline Flow
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                      API RESEARCH PIPELINE                          │
+│                    POST /api/research                               │
+└─────────────────────────────────────────────────────────────────────┘
+
+HTTP Request:
+POST http://localhost:3051/api/research
+Content-Type: application/json
+
+{
+  "query": "string",      // Required
+  "breadth": number,      // Optional, default: 3
+  "depth": number         // Optional, default: 3
+}
+
+┌────────────────────┐
+│ Receive Request    │
+│ Validate Input     │
+└─────────┬──────────┘
+          │
+          ├─── Validation ────┐
+          │                   │
+       [VALID]            [INVALID]
+          │                   │
+          │                   ▼
+          │         ┌──────────────────┐
+          │         │ Return 400 Error │
+          │         │ "Query required" │
+          │         └──────────────────┘
+          │
+          ▼
+┌──────────────────────────────────────┐
+│ Execute Main Pipeline                │
+│ deepResearch()                       │
+│ ├─ Input: query, breadth, depth     │
+│ └─ Returns: learnings[], URLs[]     │
+└──────────┬───────────────────────────┘
+          │
+          ├─── See Pipeline 1 for details ───┐
+          │                                   │
+          │ [Recursive research process with │
+          │  query generation, search, and   │
+          │  learning extraction]            │
+          │                                   │
+          ▼◄──────────────────────────────────┘
+┌──────────────────────────────────────┐
+│ Log Intermediate Results             │
+│ ├─ All learnings (console)           │
+│ └─ Visited URLs count (console)      │
+└──────────┬───────────────────────────┘
+          │
+          ▼
+┌───────────────────────────────────────────────────┐
+│ PROMPT: Answer Generation (writeFinalAnswer)     │
+│ ├─ Input: query, learnings                       │
+│ └─ Output: exactAnswer (concise)                 │
+└──────────┬────────────────────────────────────────┘
+          │
+          ▼
+┌────────────────────────────────────┐
+│ Build JSON Response                │
+│ {                                  │
+│   "success": true,                 │
+│   "answer": string,                │
+│   "learnings": string[],           │
+│   "visitedUrls": string[]          │
+│ }                                  │
+└──────────┬─────────────────────────┘
+          │
+          ▼
+┌────────────────────┐
+│ Return HTTP 200    │
+│ + JSON Response    │
+└────────────────────┘
+
+Error Handling:
+┌────────────────────────────┐
+│ Catch Any Error            │
+│ ├─ Log to console          │
+│ └─ Return HTTP 500         │
+│    {                       │
+│      "error": "...",       │
+│      "message": "..."      │
+│    }                       │
+└────────────────────────────┘
+```
+
+### Prompt Sequence
+
+1. **System Prompt** → Applied to all AI calls
+2. **[Main Pipeline]** → Full recursive research
+   - Query Generation Prompt (depth × breadth calls)
+   - Learning Extraction Prompt (parallel, multiple)
+3. **Answer Generation Prompt** → Create concise answer from learnings
+
+### Request/Response Schema
+
+**Request:**
+```typescript
+{
+  query: string,          // Required - research question
+  breadth?: number,       // Optional - default: 3
+  depth?: number          // Optional - default: 3
+}
+```
+
+**Success Response (200):**
+```typescript
+{
+  success: true,
+  answer: string,         // Concise answer to the query
+  learnings: string[],    // All extracted learnings
+  visitedUrls: string[]   // All sources consulted
+}
+```
+
+**Error Response (400):**
+```typescript
+{
+  error: "Query is required"
+}
+```
+
+**Error Response (500):**
+```typescript
+{
+  error: "An error occurred during research",
+  message: string         // Detailed error message
+}
+```
+
+### Key Characteristics
+
+- **No feedback loop** - Uses query as-is without clarification
+- **Always generates answers** - Never generates reports
+- **Stateless** - Each request is independent
+- **Async processing** - Client waits for entire research pipeline
+- **Full transparency** - Returns learnings and sources with answer
+- **Default parameters** - breadth=3, depth=3 (different from CLI defaults)
+
+### Server Configuration
+
+```typescript
+Port: process.env.PORT || 3051
+CORS: Enabled for all origins
+Body Parser: JSON
+```
+
+---
+
+## Pipeline 4: API Report Generation Pipeline
+
+**Endpoint:** `POST /api/generate-report`
+**Location:** `src/api.ts:62-93`
+**Purpose:** HTTP API endpoint for generating comprehensive research reports
+
+### Pipeline Flow
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                  API REPORT GENERATION PIPELINE                     │
+│                  POST /api/generate-report                          │
+└─────────────────────────────────────────────────────────────────────┘
+
+HTTP Request:
+POST http://localhost:3051/api/generate-report
+Content-Type: application/json
+
+{
+  "query": "string",      // Required
+  "breadth": number,      // Optional, default: 3
+  "depth": number         // Optional, default: 3
+}
+
+┌────────────────────┐
+│ Receive Request    │
+│ Validate Input     │
+└─────────┬──────────┘
+          │
+          ├─── Validation ────┐
+          │                   │
+       [VALID]            [INVALID]
+          │                   │
+          │                   ▼
+          │         ┌──────────────────┐
+          │         │ Return 400 Error │
+          │         │ "Query required" │
+          │         └──────────────────┘
+          │
+          ▼
+┌──────────────────────────────────────┐
+│ Execute Main Pipeline                │
+│ deepResearch()                       │
+│ ├─ Input: query, breadth, depth     │
+│ └─ Returns: learnings[], URLs[]     │
+└──────────┬───────────────────────────┘
+          │
+          ├─── See Pipeline 1 for details ───┐
+          │                                   │
+          │ [Recursive research process with │
+          │  query generation, search, and   │
+          │  learning extraction]            │
+          │                                   │
+          ▼◄──────────────────────────────────┘
+┌──────────────────────────────────────┐
+│ Log Intermediate Results             │
+│ ├─ All learnings (console)           │
+│ └─ Visited URLs count (console)      │
+└──────────┬───────────────────────────┘
+          │
+          ▼
+┌──────────────────────────────────────────────────────┐
+│ PROMPT: Report Generation (writeFinalReport)        │
+│ ├─ Input: query, learnings, visitedUrls            │
+│ └─ Output: reportMarkdown (3+ pages) + sources     │
+└──────────┬───────────────────────────────────────────┘
+          │
+          ▼
+┌────────────────────┐
+│ Return Report      │
+│ (plain text/md)    │
+└────────────────────┘
+
+Error Handling:
+┌────────────────────────────┐
+│ Catch Any Error            │
+│ ├─ Log to console          │
+│ └─ Return HTTP 500         │
+│    {                       │
+│      "error": "...",       │
+│      "message": "..."      │
+│    }                       │
+└────────────────────────────┘
+```
+
+### Prompt Sequence
+
+1. **System Prompt** → Applied to all AI calls
+2. **[Main Pipeline]** → Full recursive research
+   - Query Generation Prompt (depth × breadth calls)
+   - Learning Extraction Prompt (parallel, multiple)
+3. **Report Generation Prompt** → Synthesize comprehensive report
+
+### Request/Response Schema
+
+**Request:**
+```typescript
+{
+  query: string,          // Required - research question
+  breadth?: number,       // Optional - default: 3
+  depth?: number          // Optional - default: 3
+}
+```
+
+**Success Response (200):**
+```typescript
+// Returns markdown report as plain text
+// Format:
+// [Comprehensive report content...]
+//
+// ## Sources
+// - url1
+// - url2
+// - ...
+```
+
+**Error Response (400):**
+```typescript
+{
+  error: "Query is required"
+}
+```
+
+**Error Response (500):**
+```typescript
+{
+  error: "An error occurred during research",
+  message: string         // Detailed error message
+}
+```
+
+### Key Characteristics
+
+- **No feedback loop** - Uses query as-is
+- **Always generates reports** - Never generates short answers
+- **Returns markdown** - Plain text response (not JSON)
+- **Includes sources** - Automatically appended to report
+- **Stateless** - Each request is independent
+- **Same defaults as /api/research** - breadth=3, depth=3
+
+### Comparison: /api/research vs /api/generate-report
+
+| Aspect | /api/research | /api/generate-report |
+|--------|---------------|----------------------|
+| Output Format | JSON with answer | Plain text markdown |
+| Output Length | Concise (few words) | Comprehensive (3+ pages) |
+| Output Prompt | `writeFinalAnswer()` | `writeFinalReport()` |
+| Response Includes | answer, learnings, URLs | Markdown report + sources |
+| Sources | Separate array in JSON | Appended to markdown |
+| Content-Type | application/json | text/plain (implied) |
+
+---
