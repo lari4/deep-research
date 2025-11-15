@@ -49,3 +49,77 @@ export const systemPrompt = () => {
 ```
 
 ---
+
+## Research Planning
+
+### 2. SERP Query Generation Prompt
+
+**Purpose:** Generates optimized search engine queries based on the user's research question. This prompt creates multiple unique search queries designed to explore different aspects of the research topic. It can optionally incorporate previous learnings to generate more targeted queries for deeper research iterations.
+
+**Location:** `src/deep-research.ts:40-79` (function `generateSerpQueries`)
+
+**Key Features:**
+- Generates multiple unique search queries (default: 3)
+- Creates research goals for each query
+- Provides guidance for additional research directions
+- Supports iterative refinement based on previous learnings
+- Ensures query diversity to avoid redundant searches
+
+**Input Parameters:**
+- `query`: User's research question
+- `numQueries`: Maximum number of queries to generate (default: 3)
+- `learnings`: Optional array of previous research findings for iterative deepening
+
+**Output Schema:**
+```typescript
+{
+  queries: Array<{
+    query: string,              // The SERP query
+    researchGoal: string        // Research goal and additional directions
+  }>
+}
+```
+
+**Prompt Template:**
+
+```typescript
+`Given the following prompt from the user, generate a list of SERP queries to research the topic. Return a maximum of ${numQueries} queries, but feel free to return less if the original prompt is clear. Make sure each query is unique and not similar to each other: <prompt>${query}</prompt>
+
+${learnings ? `Here are some learnings from previous research, use them to generate more specific queries: ${learnings.join('\n')}` : ''}`
+```
+
+**Schema Instructions:**
+- `researchGoal`: "First talk about the goal of the research that this query is meant to accomplish, then go deeper into how to advance the research once the results are found, mention additional research directions. Be as specific as possible, especially for additional research directions."
+
+---
+
+### 3. Feedback Generation Prompt
+
+**Purpose:** Generates clarifying follow-up questions when the user's initial query is unclear or could benefit from more specific direction. This helps narrow down the research scope and understand user intent before beginning the full research process.
+
+**Location:** `src/feedback.ts:7-28` (function `generateFeedback`)
+
+**Key Features:**
+- Asks clarifying questions to refine research direction
+- Adapts number of questions based on query clarity
+- Helps prevent wasted research on unclear topics
+- Improves research relevance
+
+**Input Parameters:**
+- `query`: User's initial research question
+- `numQuestions`: Maximum number of clarifying questions (default: 3)
+
+**Output Schema:**
+```typescript
+{
+  questions: Array<string>  // Follow-up questions to clarify direction
+}
+```
+
+**Prompt Template:**
+
+```typescript
+`Given the following query from the user, ask some follow up questions to clarify the research direction. Return a maximum of ${numQuestions} questions, but feel free to return less if the original query is clear: <query>${query}</query>`
+```
+
+---
