@@ -123,3 +123,59 @@ ${learnings ? `Here are some learnings from previous research, use them to gener
 ```
 
 ---
+
+## Research Processing
+
+### 4. Learning Extraction Prompt
+
+**Purpose:** Analyzes search results and extracts key learnings and insights. This is the core processing prompt that transforms raw search content into structured, information-dense learnings. It also generates follow-up questions to guide deeper research iterations.
+
+**Location:** `src/deep-research.ts:81-118` (function `processSerpResult`)
+
+**Key Features:**
+- Extracts concise, information-dense learnings from search results
+- Identifies key entities (people, places, companies, products, etc.)
+- Captures specific metrics, numbers, and dates
+- Generates follow-up questions for deeper research
+- Ensures uniqueness and avoids redundancy
+- Processes multiple search results simultaneously
+- Includes 60-second timeout for reliability
+
+**Input Parameters:**
+- `query`: The original search query
+- `result`: Search results from Firecrawl (markdown format)
+- `numLearnings`: Maximum number of learnings to extract (default: 3)
+- `numFollowUpQuestions`: Maximum number of follow-up questions (default: 3)
+
+**Pre-processing:**
+- Extracts markdown content from each search result
+- Trims each content piece to 25,000 tokens using `trimPrompt()`
+- Filters out null/empty results
+
+**Output Schema:**
+```typescript
+{
+  learnings: Array<string>,           // List of concise learnings
+  followUpQuestions: Array<string>    // Follow-up research questions
+}
+```
+
+**Prompt Template:**
+
+```typescript
+trimPrompt(
+  `Given the following contents from a SERP search for the query <query>${query}</query>, generate a list of learnings from the contents. Return a maximum of ${numLearnings} learnings, but feel free to return less if the contents are clear. Make sure each learning is unique and not similar to each other. The learnings should be concise and to the point, as detailed and information dense as possible. Make sure to include any entities like people, places, companies, products, things, etc in the learnings, as well as any exact metrics, numbers, or dates. The learnings will be used to research the topic further.
+
+<contents>${contents.map(content => `<content>\n${content}\n</content>`).join('\n')}</contents>`
+)
+```
+
+**Schema Instructions:**
+- `learnings`: "List of learnings, max of ${numLearnings}"
+- `followUpQuestions`: "List of follow-up questions to research the topic further, max of ${numFollowUpQuestions}"
+
+**Context Management:**
+- The entire prompt is wrapped in `trimPrompt()` to ensure it fits within the model's context window (default: 128,000 tokens)
+- Each individual content piece is pre-trimmed to 25,000 tokens
+
+---
